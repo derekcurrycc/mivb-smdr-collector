@@ -45,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 DEFAULT_PORT = 1752
 
 # --------------------------------------------------------------------------------------
@@ -1073,34 +1073,36 @@ def build_report_html(rows, start, end, title=None, extension=None, cfg=None):
         ("Talk time", fmt_secs(sum(t["secs"] for t in tot.values()))),
     ]
     h = []
-    h.append("""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+    h.append(("""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s</title><style>
-body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1b1b1f;background:#fff}
-h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid #ddd;padding-bottom:4px}
-.sub{color:#666;font-size:13px}
+<title>%s</title>""" + THEME_HEAD_JS + """<style>
+""" + THEME_CSS.replace("%", "%%") + """
+body{font-family:Segoe UI,Arial,sans-serif;margin:24px}
+h1{font-size:22px;margin:0 0 4px} h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.sub{color:var(--soft);font-size:13px}
 .tiles{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.tile{border:1px solid #e2e2e8;border-radius:8px;padding:10px 14px;min-width:130px}
-.tile b{display:block;font-size:20px} .tile span{font-size:12px;color:#666}
+.tile{border:1px solid var(--tile);border-radius:8px;padding:10px 14px;min-width:130px}
+.tile b{display:block;font-size:20px} .tile span{font-size:12px;color:var(--soft)}
+img.logo{max-height:64px;max-width:260px;margin-bottom:10px;background:var(--logo-bg);padding:var(--logo-pad);border-radius:8px}
 table{border-collapse:collapse;font-size:13px;width:100%%;max-width:1100px}
-th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #eee;vertical-align:top} th{background:#f6f6f9}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top} th{background:var(--th)}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .bar{height:10px;border-radius:2px} .barcell{width:40%%}
-.pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:#eef1f8}
-.p-missed{background:#fde8e8;color:#9b1c1c} .p-vm{background:#fff4dd;color:#8a5a00} .p-ok{background:#e7f6ec;color:#1e6b3a}
-.note{color:#666;font-size:12px} td.ts{white-space:nowrap}
+.pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;background:var(--pill)}
+.p-missed{background:var(--miss-bg);color:var(--miss-fg)} .p-vm{background:var(--vm-bg);color:var(--vm-fg)} .p-ok{background:var(--ok-bg);color:var(--ok-fg)}
+.note{color:var(--soft);font-size:12px} td.ts{white-space:nowrap}
 @media print{@page{size:landscape;margin:12mm}
  body{margin:0;font-size:11px} table{max-width:none;font-size:10.5px} th,td{padding:3px 6px}
  h2{break-after:avoid} tr{break-inside:avoid} thead{display:table-header-group}
  .tiles{gap:6px} .tile{padding:6px 10px;min-width:100px} .tile b{font-size:16px}
  .pill{white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-</style></head><body>""" % e(title or "MiVoice Business call report"))
+</style></head><body>""") % e(title or "MiVoice Business call report"))
     logo = logo_data_uri(cfg)
     brand = cfg.get("brand", "#0072CE")
     h.append("<style>h1{color:%s} h2{border-bottom-color:%s} th{background:%s14}</style>" % (brand, brand, brand))
     if logo:
-        h.append("<img src='%s' alt='' style='max-height:64px;max-width:260px;margin-bottom:10px'>" % logo)
+        h.append("<img class='logo' src='%s' alt=''>" % logo)
     h.append("<h1>%s</h1><div class='sub'>%s to %s%s &middot; generated %s from MiVB SMDR</div>" % (
         e(title or "MiVoice Business call report"), start, end,
         (" &middot; extension %s" % e(extension)) if extension else "",
@@ -1226,6 +1228,40 @@ def search_calls(cfg, q="", start=None, end=None, ext="", direction="", outcome=
     return out
 
 
+# --------------------------------------------------------------------------------------
+# Light / dark theme for the web page and reports
+#   Auto follows the viewer's device setting (prefers-color-scheme); a switch on the
+#   search page lets each viewer force Light or Dark (remembered in their browser).
+#   Printing always uses the light colors.
+# --------------------------------------------------------------------------------------
+
+_LIGHT = ("--bg:#ffffff;--fg:#1b1b1f;--muted:#555b66;--soft:#666b75;--panel:#f6f6f9;--border:#cfd2d9;"
+          "--line:#ececf1;--field:#ffffff;--link:#0b57d0;--th:#f6f6f9;--tile:#e2e2e8;--pill:#eef1f8;"
+          "--miss-bg:#fde8e8;--miss-fg:#9b1c1c;--vm-bg:#fff4dd;--vm-fg:#8a5a00;--ok-bg:#e7f6ec;--ok-fg:#1e6b3a;"
+          "--good:#1e8e3e;--warn:#c5221f;--mark-bg:#fff1a8;--mark-fg:inherit;--logo-bg:transparent;--logo-pad:0;"
+          "color-scheme:light")
+_DARK = ("--bg:#14161b;--fg:#e6e7ea;--muted:#a7acb6;--soft:#9aa0aa;--panel:#1e222a;--border:#3a404b;"
+         "--line:#2a2f38;--field:#101217;--link:#7ab4ff;--th:#232833;--tile:#343a45;--pill:#2a3040;"
+         "--miss-bg:#4a1d1d;--miss-fg:#ffb4ae;--vm-bg:#4a3a12;--vm-fg:#ffd98a;--ok-bg:#173d27;--ok-fg:#9be3b4;"
+         "--good:#4cc27a;--warn:#ff6b6b;--mark-bg:#6b5a00;--mark-fg:#ffffff;--logo-bg:#ffffff;--logo-pad:6px 10px;"
+         "color-scheme:dark")
+THEME_CSS = (":root{%s}:root[data-theme=dark]{%s}"
+             "@media (prefers-color-scheme:dark){:root:not([data-theme=light]){%s}}"
+             "@media print{:root,:root[data-theme=dark],:root:not([data-theme=light]){%s}}"
+             "body{background:var(--bg);color:var(--fg)} a{color:var(--link)}" % (_LIGHT, _DARK, _DARK, _LIGHT))
+# Runs before the page draws, so a saved choice never flashes the wrong colors.
+THEME_HEAD_JS = ("<script>try{var t=localStorage.getItem('mivb-theme');"
+                 "if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>")
+THEME_SWITCH = (
+    "<label class='theme'>Theme<select id='theme' aria-label='Color theme'>"
+    "<option value='auto'>Auto</option><option value='light'>Light</option><option value='dark'>Dark</option>"
+    "</select></label>"
+    "<script>(function(){var s=document.getElementById('theme'),r=document.documentElement;"
+    "try{s.value=localStorage.getItem('mivb-theme')||'auto'}catch(e){}"
+    "s.onchange=function(){var v=s.value;if(v==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',v);"
+    "try{localStorage.setItem('mivb-theme',v)}catch(e){}}})()</script>")
+
+
 def status_bar_html(cfg):
     """One line under the heading: MiVB link state, calls today, Google Sheets queue."""
     e = html.escape
@@ -1271,32 +1307,34 @@ def search_page_html(cfg, params, results, limit):
 
     qs = "&".join("%s=%s" % (k, urllib.parse.quote(v)) for k, v in params.items() if v)
     h = ["""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>MiVB call search</title><style>
-body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1b1b1f}
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>MiVB call search</title>""" + THEME_HEAD_JS + """<style>
+""" + THEME_CSS + """
+body{font-family:Segoe UI,Arial,sans-serif;margin:24px}
 h1{font-size:22px;margin:0 0 12px}
-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:#f6f6f9;padding:14px;border-radius:8px;max-width:1150px}
-label{display:flex;flex-direction:column;font-size:12px;color:#555;gap:3px}
-input,select{font:inherit;padding:6px 8px;border:1px solid #ccc;border-radius:5px}
-.topbar{height:5px;margin:-24px -24px 18px} .head{display:flex;align-items:center;gap:16px;margin-bottom:12px}
-.head h1{margin:0} img.logo{max-height:64px;max-width:260px}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--panel);padding:14px;border-radius:8px;max-width:1150px}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+input,select{font:inherit;padding:6px 8px;border:1px solid var(--border);border-radius:5px;background:var(--field);color:var(--fg)}
+.topbar{height:5px;margin:-24px -24px 18px} .head{display:flex;align-items:center;gap:16px;margin-bottom:12px;max-width:1150px}
+.head h1{margin:0} img.logo{max-height:64px;max-width:260px;background:var(--logo-bg);padding:var(--logo-pad);border-radius:8px}
+label.theme{margin-left:auto;flex-direction:row;align-items:center;gap:6px} label.theme select{padding:3px 6px;font-size:12px}
 input[name=q]{width:220px} button{font:inherit;padding:7px 16px;border:0;border-radius:5px;background:#3b6fd9;color:#fff;cursor:pointer}
 a.btn{font-size:13px;margin-left:4px}
-.meta{margin:14px 0 8px;font-size:13px;color:#555}
+.meta{margin:14px 0 8px;font-size:13px;color:var(--muted)}
 table{border-collapse:collapse;font-size:13px;width:100%;max-width:1150px}
-th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #eee;vertical-align:top} th{background:#f6f6f9;position:sticky;top:0}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top} th{background:var(--th);position:sticky;top:0}
 td.n{text-align:right;font-variant-numeric:tabular-nums} td.ts{white-space:nowrap}
 .pill{display:inline-block;padding:1px 7px;border-radius:9px;font-size:12px;white-space:nowrap}
-.p-missed{background:#fde8e8;color:#9b1c1c} .p-vm{background:#fff4dd;color:#8a5a00} .p-ok{background:#e7f6ec;color:#1e6b3a}
-.note{color:#666;font-size:12px} mark{background:#fff1a8}
-.status{font-size:13px;color:#444;margin:-6px 0 14px} .ok{color:#1e8e3e} .bad{color:#c5221f}
-@media print{@page{size:landscape;margin:12mm} form{display:none} body{margin:0;font-size:11px}
+.p-missed{background:var(--miss-bg);color:var(--miss-fg)} .p-vm{background:var(--vm-bg);color:var(--vm-fg)} .p-ok{background:var(--ok-bg);color:var(--ok-fg)}
+.note{color:var(--soft);font-size:12px} mark{background:var(--mark-bg);color:var(--mark-fg)}
+.status{font-size:13px;color:var(--muted);margin:-6px 0 14px} .ok{color:var(--good)} .bad{color:var(--warn)}
+@media print{@page{size:landscape;margin:12mm} form,label.theme{display:none} body{margin:0;font-size:11px}
  table{max-width:none;font-size:10.5px} th,td{padding:3px 6px} th{position:static} tr{break-inside:avoid}
  .pill,mark{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body>""",
-         "<div class='topbar'></div><div class='head'>%s<h1>%s</h1></div>%s" % (
+         "<div class='topbar'></div><div class='head'>%s<h1>%s</h1>%s</div>%s" % (
              "<img class='logo' src='/logo' alt=''>" if load_logo(cfg)[0] else "",
              e(("%s - call search" % cfg["site_name"]) if cfg.get("site_name") else "MiVoice Business call search"),
-             status_bar_html(cfg)),
+             THEME_SWITCH, status_bar_html(cfg)),
          "<style>button{background:%s} .topbar{background:%s}</style>" % (cfg.get("brand", "#0072CE"),
                                                                          cfg.get("brand", "#0072CE")),
          "<form method='get' action='/'>",

@@ -1,8 +1,8 @@
 # MiVB SMDR collector - container image
-# Build:  docker compose build      (or: docker build -t mivb-smdr:1.7.0 .)
+# Build:  docker compose build      (or: docker build -t mivb-smdr:1.8.0 .)
 FROM python:3.12-slim
 
-ARG VERSION=1.7.0
+ARG VERSION=1.8.0
 LABEL org.opencontainers.image.title="MiVB SMDR Collector" \
       org.opencontainers.image.description="Collects MiVoice Business SMDR call records; web search page and Google Sheets call log" \
       org.opencontainers.image.version="${VERSION}"

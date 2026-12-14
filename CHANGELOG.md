@@ -1,5 +1,10 @@
 # MiVB SMDR Collector – changelog
 
+## 1.8.0
+- Dark mode for the call search page and the summary report. Auto follows the viewer's device setting; a Theme switch (Auto / Light / Dark) at the top right of the search page lets each viewer choose, remembered in their browser.
+- In dark mode the logo sits on a white tile so it stays readable; the logo itself is unchanged.
+- Printing (and Save as PDF) always uses the light colors.
+
 ## 1.7.0
 - New `smdr demo` command: adds 10 realistic sample calls (inbound, outbound, internal, missed, transfer, forwarded to voicemail) that ended in the last hour, marked "DEMO sample call" in Notes and "demo" as the Source. Shows the web page and Google Sheet working, and what live calls look like.
 - `smdr demo --remove` deletes the sample calls from the call history and, with the updated sheet script, from the Google Sheet.
