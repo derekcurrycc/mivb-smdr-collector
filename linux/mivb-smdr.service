@@ -1,0 +1,21 @@
+[Unit]
+Description=MiVoice Business SMDR call history collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+WorkingDirectory=@DATA@
+ExecStart=@PYTHON@ @APP@/mivb_smdr.py collect -c @CONF@
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DATA@
+
+[Install]
+WantedBy=multi-user.target

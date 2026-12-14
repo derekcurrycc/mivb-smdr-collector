@@ -1,0 +1,3 @@
+#!/bin/sh
+# Helper inside the container:  docker compose exec mivb-smdr smdr <command>
+exec python /app/mivb_smdr.py "$@"

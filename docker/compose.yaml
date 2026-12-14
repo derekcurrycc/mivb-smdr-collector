@@ -1,0 +1,23 @@
+# MiVB SMDR collector
+# Partners: edit only the .env file, then run:   docker compose up -d --build
+name: mivb-smdr
+services:
+  mivb-smdr:
+    build: .
+    image: mivb-smdr:1.6.2
+    container_name: mivb-smdr
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${WEB_PUBLISH_PORT:-8080}:8080"   # search page (ignored if FEATURES has no "web")
+    volumes:
+      - smdr-data:/data                    # call database, send queue, raw SMDR logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  smdr-data:
+    name: mivb-smdr-data                   # fixed name, whatever folder this file is in
