@@ -68,6 +68,7 @@ function doPost(e) {
     const secret = getSecret();
     if (!secret) return reply({ ok: false, error: 'no shared secret set in the sheet (MiVB Call Log > Set shared secret)' });
     if (body.secret !== secret) return reply({ ok: false, error: 'bad secret' });
+    if (body.action === 'remove_demo') return reply({ ok: true, removed: removeDemoRowsFrom(SpreadsheetApp.getActiveSpreadsheet()) });
     const rows = body.calls || body.rows || [];
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date();
@@ -128,6 +129,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Check setup', 'checkSetup')
     .addItem('Re-apply formatting', 'formatAllTabs')
+    .addItem('Remove demo rows', 'removeDemoRows')
     .addToUi();
 }
 
@@ -323,4 +325,43 @@ function colIndex(field) {
 
 function reply(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---------------------------------------------------------------- demo rows
+// "smdr demo" adds sample calls with Source = demo. "smdr demo --remove" (or the menu) deletes them.
+function removeDemoRowsFrom(ss) {
+  const srcCol = COLUMNS.findIndex(function (c) { return c[1] === 'source_host'; }) + 1;
+  let removed = 0;
+  ss.getSheets().forEach(function (sheet) {
+    if (sheet.getName().indexOf(TAB_NAME) !== 0) return;
+    const last = sheet.getLastRow();
+    if (last < 2) return;
+    const vals = sheet.getRange(2, srcCol, last - 1, 1).getValues();
+    // delete from the bottom up, in runs of neighbouring rows
+    let i = vals.length - 1;
+    while (i >= 0) {
+      if (String(vals[i][0]) !== 'demo') { i--; continue; }
+      let j = i;
+      while (j - 1 >= 0 && String(vals[j - 1][0]) === 'demo') j--;
+      sheet.deleteRows(j + 2, i - j + 1);
+      removed += i - j + 1;
+      i = j - 1;
+    }
+  });
+  return removed;
+}
+
+function removeDemoRows() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.alert('Remove demo rows',
+    'Delete every row whose Source is "demo" (sample calls added with smdr demo)?', ui.ButtonSet.YES_NO);
+  if (r !== ui.Button.YES) return;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const n = removeDemoRowsFrom(SpreadsheetApp.getActiveSpreadsheet());
+    ui.alert('Removed ' + n + ' demo row(s).');
+  } finally {
+    lock.releaseLock();
+  }
 }

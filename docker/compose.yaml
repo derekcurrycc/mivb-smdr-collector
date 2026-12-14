@@ -4,7 +4,7 @@ name: mivb-smdr
 services:
   mivb-smdr:
     build: .
-    image: mivb-smdr:1.6.2
+    image: mivb-smdr:1.7.0
     container_name: mivb-smdr
     restart: unless-stopped
     env_file: .env

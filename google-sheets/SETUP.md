@@ -46,6 +46,7 @@ The wizard's acceptance test then writes one **TEST RECORD** row to the **Calls*
 | 3. How to deploy | Step-by-step reminder for getting the `/exec` URL |
 | Check setup | Shows whether the secret and the Calls tab are set, and the script's time zone |
 | Re-apply formatting | Restores the header, filters and colors if they were changed |
+| Remove demo rows | Deletes the sample calls added with `smdr demo` (rows whose Source is demo) |
 
 ## Changing the script later
 After editing `Code.gs`, publish it with **Deploy > Manage deployments**, then **✏️**, then **Version: New version**, then **Deploy**. The URL stays the same. The secret is kept, because it's stored in the script's settings, not in the code.

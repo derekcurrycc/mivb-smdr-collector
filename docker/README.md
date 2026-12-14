@@ -88,6 +88,8 @@ docker compose exec mivb-smdr smdr test-sheets
 | Live log | `docker compose logs -f` |
 | Google Sheets send queue | `docker compose exec mivb-smdr smdr queue` |
 | Re-send calls to the sheet from a date | `docker compose exec mivb-smdr smdr queue --from 2026-12-01` (rows already in the sheet are skipped) |
+| Add 10 sample calls (marked DEMO) to show the web page and sheet | `docker compose exec mivb-smdr smdr demo` |
+| Remove the sample calls (web page and sheet) | `docker compose exec mivb-smdr smdr demo --remove` |
 | HTML report | `docker compose exec mivb-smdr smdr report --from 2026-12-01 -o /data/report.html`, then `docker compose cp mivb-smdr:/data/report.html .` |
 | CSV export | The **Download CSV** button on the search page |
 | Stop / start | `docker compose stop` / `docker compose start` |

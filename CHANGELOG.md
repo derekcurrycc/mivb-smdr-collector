@@ -1,5 +1,11 @@
 # MiVB SMDR Collector – changelog
 
+## 1.7.0
+- New `smdr demo` command: adds 10 realistic sample calls (inbound, outbound, internal, missed, transfer, forwarded to voicemail) that ended in the last hour, marked "DEMO sample call" in Notes and "demo" as the Source. Shows the web page and Google Sheet working, and what live calls look like.
+- `smdr demo --remove` deletes the sample calls from the call history and, with the updated sheet script, from the Google Sheet.
+- Google Sheet script: new menu item MiVB Call Log > Remove demo rows; the web app accepts a remove-demo request from the collector.
+- The setup wizard's final screen mentions the optional demo command.
+
 ## 1.6.2
 - New one-line installer (`install.sh`) that downloads the latest release from GitHub and starts the wizard; running it again updates and keeps settings.
 - Repository README; technical reference moved to REFERENCE.md.

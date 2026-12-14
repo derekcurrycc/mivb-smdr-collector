@@ -290,6 +290,10 @@ say ""
 if [[ $PASS == 1 ]]; then
   say "  ${G}All checks passed.${N} Finish the acceptance test: make a test call, hang up, and"
   say "  check it appears on the web page / in the sheet within about a minute."
+  say ""
+  say "  Optional - add 10 sample calls (marked DEMO) to show the customer what calls look like:"
+  say "    $DOCKER compose exec $CONTAINER smdr demo"
+  say "  Remove them before handover:  $DOCKER compose exec $CONTAINER smdr demo --remove"
 else
   say "  ${Y}Some checks failed${N} - see the troubleshooting table in README.md, then run 'bash setup.sh' again."
 fi

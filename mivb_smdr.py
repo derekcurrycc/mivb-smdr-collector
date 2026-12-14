@@ -45,7 +45,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "1.6.2"
+VERSION = "1.7.0"
 DEFAULT_PORT = 1752
 
 # --------------------------------------------------------------------------------------
@@ -929,6 +929,8 @@ def classify(r, cfg):
         disposition = "answered"
 
     notes = []
+    if r.get("source_host") == DEMO_SOURCE:
+        notes.append("DEMO sample call")
     if r["xfer_conf"] in XFER_TEXT:
         n = XFER_TEXT[r["xfer_conf"]]
         if r["third_party"]:
@@ -1631,7 +1633,7 @@ def http_request(method, url, data=None, headers=None, timeout=30):
         conn.close()
 
 
-def post_webhook(cfg, calls, test=False):
+def post_webhook(cfg, calls, test=False, extra=None):
     """Send one batch. Returns (ok, info).
 
     google_sheets: the secret goes in the JSON body (Apps Script cannot read headers).
@@ -1648,6 +1650,8 @@ def post_webhook(cfg, calls, test=False):
         "test": test,
         "calls": calls,
     }
+    if extra:
+        body.update(extra)
     sheets = cfg.get("wh_target") == "google_sheets"
     if sheets:
         body["secret"] = cfg.get("wh_secret", "")
@@ -1681,6 +1685,10 @@ def post_webhook(cfg, calls, test=False):
         if "<html" in text.lower() or "accounts.google.com" in text:
             hint = " (Google returned a web page - check the Apps Script is deployed as a Web app with access 'Anyone')"
         return False, "Apps Script did not return JSON%s" % hint
+    if res.get("ok") and extra and extra.get("action"):
+        if "removed" not in res:
+            return False, "the sheet's script is older than v1.7.0 and cannot remove rows"
+        return True, "%s demo row(s) removed from the sheet" % res["removed"]
     if res.get("ok"):
         return True, "%s row(s) written to the sheet, %s duplicate(s) skipped" % (
             res.get("written", "?"), res.get("skipped_duplicates", 0))
@@ -1723,6 +1731,158 @@ def cmd_webhook_queue(args):
                 "SELECT status, COUNT(*), MAX(last_error) FROM webhook_queue GROUP BY status"):
             print("  %-8s %d%s" % (status, n, ("   last error: %s" % err) if err and status == "pending" else ""))
 
+
+
+# --------------------------------------------------------------------------------------
+# Demo calls: a handful of sample calls to show the web page and Google Sheet working
+# --------------------------------------------------------------------------------------
+
+DEMO_SOURCE = "demo"
+DEMO_COUNT = 10
+
+
+def _er2_line(fields):
+    """Build one ER2 SMDR record from {(first_col, last_col): value}."""
+    buf = [" "] * 207
+    for (a, z), v in fields.items():
+        v = str(v)[:z - a + 1].ljust(z - a + 1)
+        buf[a - 1:z] = list(v)
+    return "".join(buf).rstrip()
+
+
+def _demo_parties(store, cfg):
+    vm = cfg.get("vm_pilots", set()) | cfg.get("vm_ports", set())
+    exts, trunks, sysid = [], [], ""
+    with store.lock:
+        for (n,) in store.db.execute(
+                "SELECT extension FROM calls WHERE extension <> '' AND source_host <> ? "
+                "GROUP BY extension ORDER BY COUNT(*) DESC LIMIT 20", (DEMO_SOURCE,)):
+            if n and party_kind(n) == "station" and n not in vm and len(n) <= 7 and n not in exts:
+                exts.append(n)
+        for (t,) in store.db.execute(
+                "SELECT trunk FROM calls WHERE trunk <> '' AND source_host <> ? "
+                "GROUP BY trunk ORDER BY COUNT(*) DESC LIMIT 4", (DEMO_SOURCE,)):
+            trunks.append(t)
+        row = store.db.execute("SELECT system_id FROM calls WHERE system_id <> '' AND source_host <> ? "
+                               "ORDER BY id DESC LIMIT 1", (DEMO_SOURCE,)).fetchone()
+        if row:
+            sysid = row[0]
+    for n in ("5101", "5102", "5103", "5104", "5105"):
+        if len(exts) >= 5:
+            break
+        if n not in exts:
+            exts.append(n)
+    trunks = [t for t in trunks if TRUNK_RE.match(t or "")] or ["T0001", "T0002"]
+    return exts[:5], trunks, sysid
+
+
+def demo_records(store, cfg, now=None):
+    """Ten realistic calls that ended during the last hour, as ER2 SMDR lines."""
+    import random
+    rnd = random.Random()
+    now = (now or dt.datetime.now()).replace(microsecond=0)
+    a, b, c, d, e = _demo_parties(store, cfg)[0]
+    trunks, sysid = _demo_parties(store, cfg)[1:]
+    pilots = sorted(cfg.get("vm_pilots", set()))
+    ports = sorted(cfg.get("vm_ports", set()))
+    def ext_num():
+        return "555%04d" % rnd.randint(100, 9999)
+    def caller():
+        return "%03d555%04d" % (rnd.choice([212, 312, 415, 512, 612, 720]), rnd.randint(100, 9999))
+    T = lambda: rnd.choice(trunks)
+    # (direction label, calling, digits dialed, called, ring, completion, fwd, xfer, third, ani, dnis, dur)
+    plan = [
+        (T(), b, b, "0004", " ", " ", " ", "", caller(), b, 214),
+        (T(), a, a, "0006", " ", " ", "T", c, caller(), a, 398),
+        (T(), c, c, "****", " ", " ", " ", "", caller(), c, 22),
+        (a, "9" + ext_num(), T(), "0012", " ", " ", " ", "", "", "", 305),
+        (b, "9" + ext_num(), T(), "0009", " ", " ", " ", "", "", "", 127),
+        (a, b, b, "0003", "I", " ", " ", "", "", "", 162),
+        (b, d, d, "****", "I", " ", " ", "", "", "", 18),
+        None,  # forwarded to voicemail (needs voicemail numbers)
+        (T(), d, d, "0005", " ", " ", " ", "", caller(), d, 541),
+        (e, "9" + ext_num(), T(), "0007", " ", " ", " ", "", "", "", 76),
+    ]
+    if pilots and ports:
+        plan[7] = (a, "%s %s" % (e, pilots[0]), ports[0], "0002", "I", "F", " ", "", "", "", 35)
+    else:
+        plan[7] = (e, a, a, "0002", "I", " ", " ", "", "", "", 94)
+    lines = []
+    start = now - dt.timedelta(minutes=55)
+    for i, (calling, digits, called, ring, comp, fwd, xfer, third, ani, dnis, dur) in enumerate(plan):
+        t0 = start + dt.timedelta(minutes=5 * i, seconds=rnd.randint(0, 50))
+        if t0 + dt.timedelta(seconds=dur) > now - dt.timedelta(seconds=30):
+            t0 = now - dt.timedelta(seconds=dur + 30)
+        line = _er2_line({
+            (2, 6): t0.strftime("%m/%d"), (8, 16): t0.strftime("%H:%M:%S"),
+            (18, 27): "%04d:%02d:%02d" % (dur // 3600, dur % 3600 // 60, dur % 60),
+            (29, 35): calling, (37, 40): ring, (42, 67): digits, (68, 68): comp, (69, 69): fwd,
+            (70, 76): called, (85, 85): xfer, (87, 93): third, (108, 110): sysid,
+            (114, 133): ani, (135, 144): dnis,
+        })
+        lines.append((t0 + dt.timedelta(seconds=dur), line))
+    return lines
+
+
+def _confirm(question, assume_yes):
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        sys.exit("Add --yes to confirm (no keyboard available to ask).")
+    try:
+        return input(question + " [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+def cmd_demo(args):
+    cfg = load_config(args.config)
+    sending = bool(cfg["wh_url"])
+    sheets = sending and cfg.get("wh_target") == "google_sheets"
+    store = Store(db_path(cfg), queue_webhook=sending)
+
+    if args.remove:
+        with store.lock:
+            n = store.db.execute("SELECT COUNT(*) FROM calls WHERE source_host = ?", (DEMO_SOURCE,)).fetchone()[0]
+        print("Demo calls in the call history: %d" % n)
+        if not _confirm("Remove all demo calls%s?" % (" from the call history and the Google Sheet" if sheets else ""),
+                        args.yes):
+            print("Nothing changed.")
+            return
+        with store.lock:
+            store.db.execute("DELETE FROM webhook_queue WHERE call_rowid IN "
+                             "(SELECT id FROM calls WHERE source_host = ?)", (DEMO_SOURCE,))
+            n = store.db.execute("DELETE FROM calls WHERE source_host = ?", (DEMO_SOURCE,)).rowcount
+            store.db.commit()
+        print("  Removed %d demo call(s) from the call history (web page)." % n)
+        if sheets:
+            ok, info = post_webhook(cfg, [], extra={"action": "remove_demo"})
+            if ok:
+                print("  " + info + ".")
+            else:
+                print("  Google Sheet: could not remove the demo rows (%s)." % info)
+                print("  Delete them by hand: filter the Source column for 'demo' and delete those rows,")
+                print("  or update the sheet's script and use MiVB Call Log > Remove demo rows.")
+        return
+
+    print("This adds %d sample calls, marked DEMO, to the call history%s." %
+          (DEMO_COUNT, " and the Google Sheet" if sheets else ""))
+    print("Remove them before handing over to the customer:  smdr demo --remove")
+    if not _confirm("Add the sample calls?", args.yes):
+        print("Nothing changed.")
+        return
+    added = 0
+    for received, line in demo_records(store, cfg):
+        rec = parse_record(line, "er2", True, False, 24, received, DEMO_SOURCE)
+        if rec:
+            added += store.insert(rec)
+    print("  Added %d sample call(s), all ended in the last hour." % added)
+    if not cfg["features"] or "web" in cfg["features"]:
+        print("  Web page: they show now (today's calls). Notes say 'DEMO sample call'.")
+    if sending:
+        mins = cfg.get("wh_interval", 1) if cfg.get("wh_mode") == "batch" else None
+        print("  Google Sheet: the running collector sends them%s. Source column = demo." %
+              (" within about %s minute(s)" % mins if mins else " at the next scheduled send"))
 
 # --------------------------------------------------------------------------------------
 # CLI
@@ -1769,6 +1929,9 @@ def main(argv=None):
         aliases=["queue"])
     sp.add_argument("--from", dest="start", help="queue calls from this date (YYYY-MM-DD)")
     sp.add_argument("--to", dest="end", help="queue calls up to this date (default today)")
+    sp = add("demo", cmd_demo, "add 10 sample calls (marked DEMO) to show the web page and sheet; --remove takes them out")
+    sp.add_argument("--remove", action="store_true", help="remove all demo calls (call history and Google Sheet)")
+    sp.add_argument("-y", "--yes", action="store_true", help="don't ask for confirmation")
     sp = add("collect", cmd_collect, "connect to the controller(s) and record calls")
     sp.add_argument("--echo", action="store_true", help="also print each record to the screen")
     sp.add_argument("-v", "--verbose", action="store_true")
